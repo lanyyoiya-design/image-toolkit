@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>图片工具合集 · 切图 / 抠图 / 压缩转换</title>
+    <link rel="stylesheet" href="app/toolbox.css" />
+    <script defer src="app/image-core.js"></script>
+    <script defer src="app/sprite-analysis.js"></script>
+    <script defer src="app/mask-editor.js"></script>
+    <script defer src="app/toolbox.js"></script>
+    <script defer src="app/editing.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo">▧</span>
+        <div>
+          <h1>图片工具合集</h1>
+          <p>切图 · 抠图 · 压缩转换</p>
+        </div>
+      </div>
+      <span id="connection" class="connection">本地图片处理</span
+      ><button id="pick" class="button">＋ 添加图片</button
+      ><button id="folder" class="button">添加文件夹</button>
+    </header>
+    <div class="layout">
+      <nav aria-label="工具选择">
+        <div class="nav-label">工作方式</div>
+        <button class="mode active" data-mode="pipeline">
+          <span>↗</span>
+          <div><b>一键处理</b><small>抠图 → 自动切图 → 压缩</small></div>
+        </button>
+        <button class="mode" data-mode="split">
+          <span>▦</span>
+          <div><b>素材切图</b><small>自动识别 / 规则网格</small></div>
+        </button>
+        <button class="mode" data-mode="remove">
+          <span>✦</span>
+          <div><b>一键抠图</b><small>批量生成透明图片</small></div>
+        </button>
+        <button class="mode" data-mode="compress">
+          <span>⇄</span>
+          <div><b>压缩与转换</b><small>WebP / PNG / JPG</small></div>
+        </button>
+        <div class="nav-bottom">
+          图片仅在本机处理<br />支持拖放和 Ctrl+V 粘贴
+        </div>
+      </nav>
+      <main>
+        <section class="intro">
+          <div>
+            <span class="eyebrow">IMAGE WORKSPACE</span>
+            <h2 id="modeTitle">抠图 → 自动切图 → 压缩，一次完成</h2>
+            <p id="modeDesc">
+              一张图里的多个素材自动分开；选择格式和质量，直接打包全部图片。
+            </p>
+          </div>
+          <button class="button subtle" id="clear">清空列表</button>
+        </section>
+        <section
+          id="drop"
+          tabindex="0"
+          role="button"
+          aria-label="点击或拖入图片"
+        >
+          <div class="drop-icon">＋</div>
+          <b>拖入图片，或点击选择</b>
+          <p>
+            支持多张图片、文件夹、粘贴图片 · PNG / JPG / WebP / BMP /
+            GIF（首帧）
+          </p>
+        </section>
+        <div class="queue-header">
+          <b>处理列表 <span id="count">0</span></b
+          ><label><input type="checkbox" id="all" checked /> 全选</label
+          ><span id="summary">等待添加图片</span>
+        </div>
+        <div id="queue" class="queue"></div>
+        <section id="previewPanel" class="preview-panel" hidden>
+          <div class="preview-top">
+            <b id="previewTitle">预览</b>
+            <div>
+              <button id="original" class="button small">原图</button
+              ><button id="result" class="button small active">处理结果</button
+              ><button id="actual" class="button small">100%</button
+              ><button id="fit" class="button small">适应窗口</button
+              ><button id="saveCurrent" class="button small">
+                下载当前图片
+              </button>
+            </div>
+          </div>
+          <div id="editorTools" class="editor-tools" hidden>
+            <button class="button small active" data-edit="pan">移动</button
+            ><button class="button small" data-edit="keep">保留画笔</button
+            ><button class="button small" data-edit="erase">去除画笔</button
+            ><button class="button small" data-edit="sample">吸取背景色</button
+            ><label
+              >笔刷
+              <input
+                id="brushSize"
+                type="number"
+                min="1"
+                max="500"
+                value="60"
+                aria-label="笔刷大小" /></label
+            ><label
+              >硬度
+              <input
+                id="brushHardness"
+                type="range"
+                min="0"
+                max="100"
+                value="75"
+                aria-label="笔刷硬度" /></label
+            ><button id="undo" class="button small" disabled>撤销</button
+            ><button id="redo" class="button small" disabled>重做</button
+            ><button id="resetEdits" class="button small">重置修补</button>
+          </div>
+          <div
+            class="preview-status"
+            id="livePreview"
+            role="status"
+            aria-live="polite"
+          >
+            调整输出参数后自动更新当前图片
+          </div>
+          <div id="canvasWrap"><canvas id="view"></canvas></div>
+          <p id="previewHint">
+            滚轮缩放 · 拖动平移 · 点击切片方框可排除 / 恢复
+          </p>
+          <div id="slices" class="slices"></div>
+        </section>
+        <div id="empty" class="empty">
+          所有操作共用一个列表，切换工具后可继续使用已添加的图片。
+        </div>
+      </main>
+      <aside>
+        <div class="settings">
+          <section id="removeSettings" hidden>
+            <h3>抠图设置</h3>
+            <label class="field"
+              >抠图方式<select id="removeMethod">
+                <option value="auto">自动选择 · 素材 / 照片</option>
+                <option value="illustration">
+                  卡通 / 白底素材 · 保留浅色主体
+                </option>
+                <option value="ai">AI 自动识别主体</option>
+                <option value="edge">纯色背景（从边缘去除）</option>
+                <option value="color">纯色背景（去除所有同色区域）</option>
+              </select></label
+            >
+            <div id="aiSettings">
+              <label class="field"
+                >识别模型<select id="model">
+                  <option value="u2net">通用模型 · 人物 / 商品 / 动物</option>
+                  <option value="u2netp">轻量模型 · 速度优先</option>
+                  <option value="u2net_human_seg">人物模型 · 人像优先</option>
+                </select></label
+              >
+              <details id="refineSettings">
+                <summary>边缘优化</summary>
+                <label class="field"
+                  >细节修复 <output id="refineValue">0</output
+                  ><input
+                    id="refine"
+                    type="range"
+                    min="0"
+                    max="30"
+                    value="0" /></label
+                ><label class="field"
+                  >清除灰雾 <output id="matteContrastValue">0</output
+                  ><input
+                    id="matteContrast"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="0" /></label
+                ><label class="field"
+                  >边缘扩张 / 收缩 <output id="shiftEdgeValue">0</output
+                  ><input
+                    id="shiftEdge"
+                    type="range"
+                    min="-20"
+                    max="20"
+                    value="0"
+                /></label>
+                <p class="hint">
+                  负值收缩边缘，正值扩张。默认 0 保留原始识别结果。
+                </p>
+              </details>
+              <p class="hint" id="aiHint">
+                首次使用需要下载模型，后续离线运行。
+              </p>
+            </div>
+            <div id="illustrationSettings">
+              <label class="field"
+                >描边缺口连接（像素）<input
+                  id="seal"
+                  type="number"
+                  min="0"
+                  max="60"
+                  value="0"
+              /></label>
+              <p class="hint">
+                0 =
+                自动。仅在各个素材内部连接断开的描边，保留白色主体；过大可能保留外部背景。
+              </p>
+              <label class="field"
+                >边缘平滑 <output id="smoothValue">1</output>
+                <input
+                  id="smooth"
+                  type="range"
+                  min="0"
+                  max="3"
+                  step="1"
+                  value="1"
+                />
+              </label>
+              <p class="hint">
+                平滑透明轮廓并减少背景色白边；1 为轻度，2–3 更柔和，0
+                关闭（适合像素画）。
+              </p>
+            </div>
+            <div id="colorSettings" hidden>
+              <label class="field"
+                >背景颜色<select id="bgSource">
+                  <option value="auto">自动识别背景颜色</option>
+                  <option value="custom">指定背景颜色</option></select
+                ><button id="pickColor" type="button" class="button small">
+                  从图片取色</button
+                ><select id="sampleSize" aria-label="取色范围">
+                  <option value="1">单点</option>
+                  <option value="3" selected>3 × 3 平均</option>
+                  <option value="5">5 × 5 平均</option></select
+                ><input
+                  id="bgColor"
+                  type="color"
+                  value="#ffffff"
+                  aria-label="自定义背景颜色" /></label
+              ><label class="field"
+                >颜色容差 <output id="toleranceValue">20</output
+                ><input
+                  type="range"
+                  id="tolerance"
+                  min="0"
+                  max="200"
+                  value="20" /></label
+              ><label class="field"
+                >边缘柔化 <output id="featherValue">10</output
+                ><input type="range" id="feather" min="0" max="60" value="10"
+              /></label>
+              <p class="hint">
+                卡通素材模式保留闭合描边内的白色区域；照片复杂背景请选
+                AI。取色后按所选背景色识别。
+              </p>
+            </div>
+          </section>
+          <section id="splitSettings">
+            <h3 id="splitSettingsTitle">自动切图</h3>
+            <p class="hint" id="autoSplitHint">
+              抠图后自动判断：多个素材分别裁切，单个素材保留整图结果。
+            </p>
+            <label class="check"
+              ><input
+                id="removeFirst"
+                type="checkbox"
+                checked
+              />切图前先抠掉背景</label
+            ><label class="field"
+              >识别方式<select id="splitMethod">
+                <option value="auto">自动识别独立素材</option>
+                <option value="grid">规则网格</option>
+              </select></label
+            >
+            <div id="gridSettings" hidden class="pair">
+              <label class="field"
+                >列数<input
+                  id="cols"
+                  type="number"
+                  min="1"
+                  max="100"
+                  value="4" /></label
+              ><label class="field"
+                >行数<input id="rows" type="number" min="1" max="100" value="3"
+              /></label>
+            </div>
+            <div id="autoSettings">
+              <label class="check"
+                ><input
+                  id="group"
+                  type="checkbox"
+                  checked
+                />将星星、爱心等装饰并入附近主体</label
+              >
+              <p class="hint">
+                JPG 也能自动识别纯色背景；关闭装饰分组可按独立连通区域切分。
+              </p>
+              <label class="field"
+                >合并间隔（像素）<input
+                  id="gap"
+                  type="number"
+                  min="0"
+                  max="100"
+                  value="0" /></label
+              ><label class="field"
+                >最小像素面积<input
+                  id="minArea"
+                  type="number"
+                  min="1"
+                  value="16"
+              /></label>
+            </div>
+            <details>
+              <summary>更多切图选项</summary>
+              <label class="field"
+                >透明阈值<input
+                  id="alpha"
+                  type="number"
+                  min="0"
+                  max="254"
+                  value="8" /></label
+              ><label class="field"
+                >最小宽 / 高<input
+                  id="minSize"
+                  type="number"
+                  min="0"
+                  value="0" /></label
+              ><label class="field"
+                >透明留边（像素）<input
+                  id="padding"
+                  type="number"
+                  min="0"
+                  max="500"
+                  value="0" /></label
+              ><label class="field"
+                >编号顺序<select id="sort">
+                  <option value="reading">阅读顺序</option>
+                  <option value="area">面积从大到小</option>
+                  <option value="x">从左到右</option>
+                  <option value="y">从上到下</option>
+                  <option value="none">扫描顺序</option>
+                </select></label
+              >
+            </details>
+          </section>
+          <section>
+            <h3>输出与压缩</h3>
+            <label class="field"
+              >输出格式<select id="format">
+                <option value="webp">WebP · 支持透明，体积小</option>
+                <option value="png">PNG · 支持透明</option>
+                <option value="jpg">JPG · 不支持透明</option>
+                <option value="auto">自动选择最小格式</option>
+              </select></label
+            >
+            <div class="presets">
+              <button data-quality="65">小体积</button
+              ><button data-quality="85" class="active">均衡</button
+              ><button data-quality="95">高画质</button>
+            </div>
+            <label class="field" id="qualityField"
+              >压缩质量 <output id="qualityValue">85</output
+              ><input
+                type="number"
+                id="qualityNumber"
+                aria-label="自定义压缩质量"
+                min="1"
+                max="100"
+                value="85"
+              /><input
+                type="range"
+                id="quality"
+                min="1"
+                max="100"
+                value="85"
+              /><span class="hint"
+                >数值越高，画质越好，通常体积也越大。</span
+              ></label
+            >
+            <label class="check" id="losslessField"
+              ><input type="checkbox" id="lossless" />WebP 完全无损</label
+            >
+            <label class="field" id="colorsField" hidden
+              >PNG 颜色<select id="colors">
+                <option value="0">全彩无损（保留透明边缘）</option>
+                <option value="256">256 色（有损压缩）</option>
+                <option value="128">128 色（更小）</option>
+                <option value="64">64 色（最小）</option></select
+              ><span class="hint">PNG 的压缩效果由颜色数控制。</span></label
+            >
+            <label class="field" id="jpgField" hidden
+              >透明区域填充颜色<input
+                type="color"
+                id="jpgBg"
+                value="#ffffff"
+              /><span class="hint">JPG 会用所选颜色填充透明区域。</span></label
+            >
+            <label class="field"
+              >最长边（像素）<input
+                type="number"
+                id="maxSize"
+                min="0"
+                max="16384"
+                value="0"
+              /><span class="hint"
+                >0 = 保持原尺寸；只缩小，不放大。</span
+              ></label
+            ><label class="check"
+              ><input type="checkbox" id="trim" />裁掉四周透明空白</label
+            >
+            <label class="check"
+              ><input
+                id="autoPreview"
+                type="checkbox"
+                checked
+              />实时预览当前图片</label
+            >
+            <p class="hint" id="formatHint">WebP 可保留透明背景。</p>
+          </section>
+        </div>
+        <div class="actions">
+          <div id="progressText" role="status" aria-live="polite">
+            添加图片后即可开始
+          </div>
+          <progress id="progress" value="0" max="1"></progress
+          ><button id="process" class="button primary" disabled>
+            开始批量切图</button
+          ><button id="cancel" class="button" hidden>停止后续处理</button
+          ><button id="download" class="button" disabled>
+            下载全部结果（ZIP）
+          </button>
+        </div>
+      </aside>
+    </div>
+    <input id="files" type="file" accept="image/*,.bmp" multiple hidden /><input
+      id="directories"
+      type="file"
+      accept="image/*"
+      webkitdirectory
+      multiple
+      hidden
+    />
+    <div id="toast" role="status"></div>
+  </body>
+</html>

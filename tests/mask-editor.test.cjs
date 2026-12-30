@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const {MaskEditor}=require('../app/mask-editor.js');
+const editor=new MaskEditor(128,96);
+const foreground=new Uint8ClampedArray(128*96).fill(255);
+editor.begin();editor.stamp(64,48,30,.5,0);assert(editor.end());
+const erased=editor.apply(foreground);
+assert.equal(erased[48*128+64],0);
+assert.equal(erased[0],255);
+assert(erased[48*128+77]>0&&erased[48*128+77]<255);
+assert(editor.undo());assert.deepEqual(editor.apply(foreground),foreground);
+assert(editor.redo());assert.deepEqual(editor.apply(foreground),erased);
+editor.begin();editor.line({x:64,y:48},{x:72,y:48},10,1,255);editor.end();
+assert.equal(editor.apply(foreground)[48*128+64],255);
+editor.undo();editor.begin();editor.stamp(20,20,10,1,0);editor.end();assert.equal(editor.future.length,0);
+const beforeReset=editor.apply(foreground);assert(editor.reset());assert.deepEqual(editor.apply(foreground),foreground);
+assert(editor.undo());assert.deepEqual(editor.apply(foreground),beforeReset);
+const transparent=new Uint8ClampedArray(128*96);
+assert.equal(editor.apply(transparent)[0],0);
+for(let i=0;i<45;i++){editor.begin();editor.stamp(i+20,30,10,.5,0);editor.end();}
+assert(editor.past.length<=30&&editor.bytes<=32*1024*1024);
+console.log('PASS: soft brush, keep/erase, undo/redo/reset, branching history, bounded tiles');
